@@ -1,9 +1,8 @@
 import tkinter as tk
 from tkinter import ttk, messagebox
 from decimal import Decimal, InvalidOperation
-from datetime import datetime
 import requests
-import datetime
+import datetime          # solo este
 
 # Direccion de la API
 URL = "https://apirest-fastapi-utsh.onrender.com/doctores"
@@ -39,7 +38,7 @@ def convertir_valor(campo, texto):
 
     if campo == "Fecha_Nacimiento":
         try:
-            datetime.strptime(texto, "%Y-%m-%d")
+            datetime.datetime.strptime(texto, "%Y-%m-%d")
         except ValueError:
             raise ValueError("La fecha debe tener el formato AAAA-MM-DD. Ejemplo: 1990-05-20.")
         return texto
