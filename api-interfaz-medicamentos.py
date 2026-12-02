@@ -67,6 +67,17 @@ def pedir_id(titulo):
     valor = simpledialog.askstring(titulo, "Escribe el ID del medicamento:", parent=ventana)
     return valor.strip() if valor and valor.strip() else None
 
+def es_campo_id(campo):
+    c = campo.lower()
+    return c == "id" or c == ID_CAMPO.lower() or c.startswith("id_") or c.endswith("_id")
+
+def es_campo_oculto(campo):
+    if es_campo_id(campo):
+        return True
+    c = campo.lower().replace("_", "").replace("-", "")
+    # cubre fecha_registro, fechaRegistro, fecha_creacion, created_at, etc.
+    return any(p in c for p in ("registro", "creacion", "created"))
+
 
 def formulario(titulo, datos, guardar):
     win = tk.Toplevel(ventana)
@@ -74,14 +85,17 @@ def formulario(titulo, datos, guardar):
     win.configure(bg="#eef3f8")
     win.grab_set()
 
-    # Campos que genera la API y no se teclean
-    ocultos = ("id", "id_medicamento", "fecha_registro")
-    campos = [c for c in COLUMNAS if c not in ocultos]
+    # Al editar usamos las llaves del registro que devolvió la API;
+    # al crear, las columnas conocidas
+    origen = list(datos.keys()) if datos else COLUMNAS
+    campos = [c for c in origen if not es_campo_oculto(c)]
 
     entradas = {}
     for i, campo in enumerate(campos):
-        tk.Label(win, text=campo.replace("_", " ").capitalize() + ":", font=("Arial", 12), fg="#243447", bg="#eef3f8").grid(row=i, column=0, padx=10, pady=6, sticky="e")
-        e = tk.Entry(win, font=("Arial", 12), width=35, bg="white", fg="#243447", insertbackground="#243447")
+        tk.Label(win, text=campo.replace("_", " ").capitalize() + ":", font=("Arial", 12),
+                fg="#243447", bg="#eef3f8").grid(row=i, column=0, padx=10, pady=6, sticky="e")
+        e = tk.Entry(win, font=("Arial", 12), width=35, bg="white", fg="#243447",
+                    insertbackground="#243447")
         e.grid(row=i, column=1, padx=10, pady=6)
         if datos and datos.get(campo) is not None:
             e.insert(0, str(datos[campo]))
@@ -92,15 +106,9 @@ def formulario(titulo, datos, guardar):
         if guardar(payload):
             win.destroy()
 
-    tk.Button(win, text="Guardar", font=("Arial", 12, "bold"), bg="#2471a3", fg="white", relief="flat", cursor="hand2", command=al_guardar).grid(row=len(campos), column=0, columnspan=2, pady=12)
-
-    def al_guardar():
-        payload = {c: convertir(c, e.get()) for c, e in entradas.items()}
-        if guardar(payload):
-            win.destroy()
-
-    tk.Button(win, text="Guardar", font=("Arial", 12, "bold"), bg="#2471a3", fg="white", relief="flat", cursor="hand2", command=al_guardar).grid(row=len(campos), column=0, columnspan=2, pady=12)
-
+    tk.Button(win, text="Guardar", font=("Arial", 12, "bold"), bg="#2471a3", fg="white",
+            relief="flat", cursor="hand2", command=al_guardar).grid(
+            row=len(campos), column=0, columnspan=2, pady=12)
 
 # estructura del crud
 def listar_todos():     # GET /medicamentos
@@ -136,6 +144,7 @@ def editar_por_id():  # GET /{id} y luego PUT /{id}
     if not id_:
         return
     r = llamar("GET", f"/{id_}")
+
     if not r:
         return
 
