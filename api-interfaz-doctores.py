@@ -1,8 +1,9 @@
 import tkinter as tk
 from tkinter import ttk, messagebox
 from decimal import Decimal, InvalidOperation
+import unicodedata
 import requests
-import datetime          # solo este
+import datetime  # Solo este import: así datetime.datetime.now() y datetime.datetime.strptime() funcionan
 
 # Direccion de la API
 URL = "https://apirest-fastapi-utsh.onrender.com/doctores"
@@ -28,7 +29,14 @@ EJEMPLOS = {"Nombre": "Ejemplo: Juan",
     "Cargo_Puesto": "Ejemplo: Médico general",
     "Estado": "Ejemplo: Activo"}
 
+# Opciones del buscador
+BUSCAR_TODOS = "Todos los campos"
+BUSCAR_ID = "ID"
+OPCIONES_BUSQUEDA = [BUSCAR_TODOS, BUSCAR_ID] + list(CAMPOS.keys())
+
 entradas = {}
+doctores_cargados = []  # Copia local de los doctores que devolvió la API
+
 
 def convertir_valor(campo, texto):
     texto = texto.strip()
@@ -73,35 +81,89 @@ def convertir_valor(campo, texto):
 def obtener_mensaje_error(respuesta):
     try:
         contenido = respuesta.json()
-        return contenido.get("detail", respuesta.text)
+        # En errores 422 FastAPI manda "detail" como lista, por eso se convierte a texto
+        return str(contenido.get("detail", respuesta.text))
     except ValueError:
         return respuesta.text
 
 
+# ---------------------------------------------------------------- Tabla y búsqueda
+
+def normalizar(texto):
+    """Minúsculas y sin acentos, para que 'cardiologia' encuentre 'Cardiología'."""
+    texto = unicodedata.normalize("NFD", str(texto).lower())
+    return "".join(c for c in texto if unicodedata.category(c) != "Mn")
+
+
+def mostrar_en_tabla(doctores):
+    for fila in tabla.get_children():
+        tabla.delete(fila)
+
+    for doctor in doctores:
+        valores = [doctor.get("Id_Doctor", "")]
+
+        for campo_api in CAMPOS.values():
+            valores.append(doctor.get(campo_api) or "")
+
+        tabla.insert("", tk.END, values=valores)
+
+    etiqueta_resultados.config(text=f"Mostrando {len(doctores)} de {len(doctores_cargados)} doctores")
+
+
+def buscar_doctores(evento=None):
+    texto = normalizar(entrada_busqueda.get().strip())
+    campo_elegido = lista_busqueda.get()
+
+    # Sin texto de búsqueda se muestran todos los doctores
+    if texto == "":
+        mostrar_en_tabla(doctores_cargados)
+        return
+
+    resultados = []
+
+    for doctor in doctores_cargados:
+        if campo_elegido == BUSCAR_ID:
+            # El ID se compara completo para que "1" no traiga también al 10, 11, etc.
+            coincide = texto == normalizar(doctor.get("Id_Doctor", ""))
+        else:
+            if campo_elegido == BUSCAR_TODOS:
+                candidatos = [doctor.get("Id_Doctor")]
+                candidatos += [doctor.get(campo_api) for campo_api in CAMPOS.values()]
+            else:
+                candidatos = [doctor.get(CAMPOS[campo_elegido])]
+
+            coincide = any(texto in normalizar(valor) for valor in candidatos if valor is not None)
+
+        if coincide:
+            resultados.append(doctor)
+
+    mostrar_en_tabla(resultados)
+
+
+def limpiar_busqueda():
+    entrada_busqueda.delete(0, tk.END)
+    lista_busqueda.set(BUSCAR_TODOS)
+    mostrar_en_tabla(doctores_cargados)
+
+
 def cargar_doctores():
+    global doctores_cargados
+
     try:
-        respuesta = requests.get(URL)
+        respuesta = requests.get(URL, timeout=60)
         respuesta.raise_for_status()
-        doctores = respuesta.json()
+        doctores_cargados = respuesta.json()
 
-        # Borrar los datos anteriores de la tabla
-        for fila in tabla.get_children():
-            tabla.delete(fila)
-
-        # Agregar los doctores recibidos de la API
-        for doctor in doctores:
-            valores = [doctor.get("Id_Doctor", "")]
-
-            for campo_api in CAMPOS.values():
-                valores.append(doctor.get(campo_api) or "")
-
-            tabla.insert("", tk.END, values=valores)
+        # Se vuelve a aplicar la búsqueda activa (si no hay texto, muestra todos)
+        buscar_doctores()
 
     except requests.exceptions.RequestException as error:
         messagebox.showerror("Error de conexión", f"No se pudo consultar la API:\n{error}")
     except (ValueError, TypeError) as error:
         messagebox.showerror("Error", f"No se pudieron leer los doctores:\n{error}")
 
+
+# ---------------------------------------------------------------- Registrar / actualizar / eliminar
 
 def registrar_doctor():
     datos = {}
@@ -173,7 +235,7 @@ def actualizar_doctor():
 
         datos[campo_api] = convertir_valor(campo_api, nuevo_texto)
 
-        respuesta_put = requests.put(f"{URL}/{id_doctor}", json=datos)
+        respuesta_put = requests.put(f"{URL}/{id_doctor}", json=datos, timeout=30)
 
         if respuesta_put.status_code == 200:
             messagebox.showinfo("Correcto", f"Se actualizó: {campo_elegido}.")
@@ -212,9 +274,15 @@ def eliminar_doctor():
             messagebox.showerror("Error de conexión", str(error))
 
 
+# ---------------------------------------------------------------- Interfaz
+
 ventana = tk.Tk()
 ventana.title("API Doctores")
-ventana.geometry("1700x5000")
+ventana.geometry("1400x800")
+try:
+    ventana.state("zoomed")  # Maximizada en Windows
+except tk.TclError:
+    pass
 ventana.configure(bg="#eef3f8")
 
 tiempo = datetime.datetime.now().strftime("%d/%m/%Y")
@@ -242,7 +310,7 @@ for i, (etiqueta, campo_api) in enumerate(CAMPOS.items()):
 boton_registrar = tk.Button(marco_registro, text="Registrar doctor", command=registrar_doctor, bg="#218c74", fg="white")
 boton_registrar.grid(row=6, column=0, columnspan=3, pady=8)
 
-#Actualizar/Eliminar
+# Actualizar/Eliminar
 marco_editar = tk.LabelFrame(ventana, text="Actualizar o eliminar doctor", bg="white", fg="#17365d")
 marco_editar.pack(fill="x", padx=10, pady=5)
 
@@ -265,11 +333,40 @@ entrada_nuevo.grid(row=0, column=5, padx=5, pady=5)
 etiqueta_ejemplo = tk.Label(marco_editar, text=EJEMPLOS["Especialidad"], fg="#5c6773", bg="white")
 etiqueta_ejemplo.grid(row=1, column=5, padx=5, sticky="w")
 
-boton_actualizar = tk.Button(marco_editar, text="Actualizar", command=actualizar_doctor,bg="#2471a3", fg="white")
+boton_actualizar = tk.Button(marco_editar, text="Actualizar", command=actualizar_doctor, bg="#2471a3", fg="white")
 boton_actualizar.grid(row=2, column=1, pady=8)
 
-boton_eliminar = tk.Button(marco_editar, text="Eliminar", command=eliminar_doctor,bg="#c0392b", fg="white")
+boton_eliminar = tk.Button(marco_editar, text="Eliminar", command=eliminar_doctor, bg="#c0392b", fg="white")
 boton_eliminar.grid(row=2, column=3, pady=8)
+
+# Buscar
+marco_busqueda = tk.LabelFrame(ventana, text="Buscar doctor", bg="white", fg="#17365d")
+marco_busqueda.pack(fill="x", padx=10, pady=5)
+
+tk.Label(marco_busqueda, text="Buscar en", bg="white", fg="#243447").grid(row=0, column=0, padx=5, pady=5)
+lista_busqueda = ttk.Combobox(marco_busqueda, values=OPCIONES_BUSQUEDA, state="readonly", width=22)
+lista_busqueda.grid(row=0, column=1, padx=5, pady=5)
+lista_busqueda.set(BUSCAR_TODOS)
+lista_busqueda.bind("<<ComboboxSelected>>", buscar_doctores)
+
+tk.Label(marco_busqueda, text="Texto a buscar", bg="white", fg="#243447").grid(row=0, column=2, padx=5, pady=5)
+entrada_busqueda = tk.Entry(marco_busqueda, width=30, bg="white", fg="#243447")
+entrada_busqueda.grid(row=0, column=3, padx=5, pady=5)
+entrada_busqueda.bind("<KeyRelease>", buscar_doctores)  # Filtra mientras escribes
+entrada_busqueda.bind("<Return>", buscar_doctores)
+
+boton_buscar = tk.Button(marco_busqueda, text="Buscar", command=buscar_doctores, bg="#2471a3", fg="white")
+boton_buscar.grid(row=0, column=4, padx=5, pady=5)
+
+boton_limpiar = tk.Button(marco_busqueda, text="Limpiar", command=limpiar_busqueda, bg="#7f8c8d", fg="white")
+boton_limpiar.grid(row=0, column=5, padx=5, pady=5)
+
+etiqueta_resultados = tk.Label(marco_busqueda, text="", fg="#5c6773", bg="white")
+etiqueta_resultados.grid(row=0, column=6, padx=10, pady=5, sticky="w")
+
+# Botón de recargar: se empaca ANTES que la tabla y pegado abajo, así siempre queda visible
+boton_cargar = tk.Button(ventana, text="Actualizar lista", command=cargar_doctores, bg="#2471a3", fg="white")
+boton_cargar.pack(side="bottom", pady=8)
 
 # mostrar doctores
 marco_tabla = tk.LabelFrame(ventana, text="Lista de doctores", bg="white", fg="#17365d")
@@ -290,9 +387,6 @@ tabla.configure(xscrollcommand=barra_horizontal.set)
 tabla.pack(fill="both", expand=True)
 barra_horizontal.pack(fill="x")
 tabla.bind("<<TreeviewSelect>>", seleccionar_doctor)
-
-boton_cargar = tk.Button(ventana, text="Actualizar lista", command=cargar_doctores, bg="#2471a3", fg="white")
-boton_cargar.pack(pady=8)
 
 # Cargar doctores al iniciar el programa
 cargar_doctores()
