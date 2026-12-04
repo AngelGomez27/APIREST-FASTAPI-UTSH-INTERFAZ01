@@ -3,12 +3,10 @@ from tkinter import ttk, messagebox
 from decimal import Decimal, InvalidOperation
 import unicodedata
 import requests
-import datetime  # Solo este import: así datetime.datetime.now() y datetime.datetime.strptime() funcionan
+import datetime
 
-# Direccion de la API
 URL = "https://apirest-fastapi-utsh.onrender.com/doctores"
 
-# Nombres de los campos tal como los recibe tu API de FastAPI
 CAMPOS = {"Nombre": "Nombre",
     "Apellidos": "Apellidos",
     "Cédula profesional": "Cedula_Profesional",
@@ -29,13 +27,12 @@ EJEMPLOS = {"Nombre": "Ejemplo: Juan",
     "Cargo_Puesto": "Ejemplo: Médico general",
     "Estado": "Ejemplo: Activo"}
 
-# Opciones del buscador
 BUSCAR_TODOS = "Todos los campos"
 BUSCAR_ID = "ID"
 OPCIONES_BUSQUEDA = [BUSCAR_TODOS, BUSCAR_ID] + list(CAMPOS.keys())
 
 entradas = {}
-doctores_cargados = []  # Copia local de los doctores que devolvió la API
+doctores_cargados = [] 
 
 
 def convertir_valor(campo, texto):
@@ -66,7 +63,6 @@ def convertir_valor(campo, texto):
         if sueldo >= Decimal("100000000"):
             raise ValueError("El sueldo no puede tener más de 8 dígitos enteros.")
 
-        # Se envía como texto; FastAPI lo convierte a Decimal.
         return format(sueldo, ".2f")
 
     if campo == "Cedula_Profesional" and len(texto) > 8:
@@ -81,13 +77,9 @@ def convertir_valor(campo, texto):
 def obtener_mensaje_error(respuesta):
     try:
         contenido = respuesta.json()
-        # En errores 422 FastAPI manda "detail" como lista, por eso se convierte a texto
         return str(contenido.get("detail", respuesta.text))
     except ValueError:
         return respuesta.text
-
-
-# ---------------------------------------------------------------- Tabla y búsqueda
 
 def normalizar(texto):
     """Minúsculas y sin acentos, para que 'cardiologia' encuentre 'Cardiología'."""
@@ -114,7 +106,6 @@ def buscar_doctores(evento=None):
     texto = normalizar(entrada_busqueda.get().strip())
     campo_elegido = lista_busqueda.get()
 
-    # Sin texto de búsqueda se muestran todos los doctores
     if texto == "":
         mostrar_en_tabla(doctores_cargados)
         return
@@ -123,7 +114,6 @@ def buscar_doctores(evento=None):
 
     for doctor in doctores_cargados:
         if campo_elegido == BUSCAR_ID:
-            # El ID se compara completo para que "1" no traiga también al 10, 11, etc.
             coincide = texto == normalizar(doctor.get("Id_Doctor", ""))
         else:
             if campo_elegido == BUSCAR_TODOS:
@@ -139,12 +129,10 @@ def buscar_doctores(evento=None):
 
     mostrar_en_tabla(resultados)
 
-
 def limpiar_busqueda():
     entrada_busqueda.delete(0, tk.END)
     lista_busqueda.set(BUSCAR_TODOS)
     mostrar_en_tabla(doctores_cargados)
-
 
 def cargar_doctores():
     global doctores_cargados
@@ -153,17 +141,12 @@ def cargar_doctores():
         respuesta = requests.get(URL, timeout=60)
         respuesta.raise_for_status()
         doctores_cargados = respuesta.json()
-
-        # Se vuelve a aplicar la búsqueda activa (si no hay texto, muestra todos)
         buscar_doctores()
 
     except requests.exceptions.RequestException as error:
         messagebox.showerror("Error de conexión", f"No se pudo consultar la API:\n{error}")
     except (ValueError, TypeError) as error:
         messagebox.showerror("Error", f"No se pudieron leer los doctores:\n{error}")
-
-
-# ---------------------------------------------------------------- Registrar / actualizar / eliminar
 
 def registrar_doctor():
     datos = {}
@@ -203,7 +186,6 @@ def mostrar_ejemplo(evento=None):
 
     if campo_api:
         etiqueta_ejemplo.config(text=EJEMPLOS[campo_api])
-
 
 def actualizar_doctor():
     id_doctor = entrada_id.get().strip()
@@ -273,9 +255,6 @@ def eliminar_doctor():
         except requests.exceptions.RequestException as error:
             messagebox.showerror("Error de conexión", str(error))
 
-
-# ---------------------------------------------------------------- Interfaz
-
 ventana = tk.Tk()
 ventana.title("API Doctores")
 ventana.geometry("1400x800")
@@ -310,7 +289,6 @@ for i, (etiqueta, campo_api) in enumerate(CAMPOS.items()):
 boton_registrar = tk.Button(marco_registro, text="Registrar doctor", command=registrar_doctor, bg="#218c74", fg="white")
 boton_registrar.grid(row=6, column=0, columnspan=3, pady=8)
 
-# Actualizar/Eliminar
 marco_editar = tk.LabelFrame(ventana, text="Actualizar o eliminar doctor", bg="white", fg="#17365d")
 marco_editar.pack(fill="x", padx=10, pady=5)
 
@@ -339,7 +317,6 @@ boton_actualizar.grid(row=2, column=1, pady=8)
 boton_eliminar = tk.Button(marco_editar, text="Eliminar", command=eliminar_doctor, bg="#c0392b", fg="white")
 boton_eliminar.grid(row=2, column=3, pady=8)
 
-# Buscar
 marco_busqueda = tk.LabelFrame(ventana, text="Buscar doctor", bg="white", fg="#17365d")
 marco_busqueda.pack(fill="x", padx=10, pady=5)
 
@@ -352,7 +329,7 @@ lista_busqueda.bind("<<ComboboxSelected>>", buscar_doctores)
 tk.Label(marco_busqueda, text="Texto a buscar", bg="white", fg="#243447").grid(row=0, column=2, padx=5, pady=5)
 entrada_busqueda = tk.Entry(marco_busqueda, width=30, bg="white", fg="#243447")
 entrada_busqueda.grid(row=0, column=3, padx=5, pady=5)
-entrada_busqueda.bind("<KeyRelease>", buscar_doctores)  # Filtra mientras escribes
+entrada_busqueda.bind("<KeyRelease>", buscar_doctores)
 entrada_busqueda.bind("<Return>", buscar_doctores)
 
 boton_buscar = tk.Button(marco_busqueda, text="Buscar", command=buscar_doctores, bg="#2471a3", fg="white")
@@ -364,11 +341,9 @@ boton_limpiar.grid(row=0, column=5, padx=5, pady=5)
 etiqueta_resultados = tk.Label(marco_busqueda, text="", fg="#5c6773", bg="white")
 etiqueta_resultados.grid(row=0, column=6, padx=10, pady=5, sticky="w")
 
-# Botón de recargar: se empaca ANTES que la tabla y pegado abajo, así siempre queda visible
 boton_cargar = tk.Button(ventana, text="Actualizar lista", command=cargar_doctores, bg="#2471a3", fg="white")
 boton_cargar.pack(side="bottom", pady=8)
 
-# mostrar doctores
 marco_tabla = tk.LabelFrame(ventana, text="Lista de doctores", bg="white", fg="#17365d")
 marco_tabla.pack(fill="both", expand=True, padx=10, pady=5)
 
@@ -388,7 +363,6 @@ tabla.pack(fill="both", expand=True)
 barra_horizontal.pack(fill="x")
 tabla.bind("<<TreeviewSelect>>", seleccionar_doctor)
 
-# Cargar doctores al iniciar el programa
 cargar_doctores()
 
 ventana.mainloop()
