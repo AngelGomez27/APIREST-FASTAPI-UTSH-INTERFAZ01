@@ -4,12 +4,10 @@ from pathlib import Path
 import subprocess
 import sys
 
-# Los tres archivos deben estar en la misma carpeta.
 CARPETA = Path(__file__).resolve().parent
 ARCHIVO_MEDICAMENTOS = CARPETA / "api-interfaz-medicamentos.py"
 ARCHIVO_DOCTORES = CARPETA / "api-interfaz-doctores.py"
 
-# Guarda los procesos para evitar abrir varias copias del mismo sistema.
 procesos = {}
 
 def abrir_modulo(nombre, archivo):
@@ -46,10 +44,8 @@ def abrir_modulo(nombre, archivo):
 
 
 def cerrar_aplicacion():
-    # El menú se cierra sin modificar ni forzar el cierre de las otras interfaces.
     ventana_principal.destroy()
 
-# Menú principal
 ventana_principal = tk.Tk()
 ventana_principal.title("Interfaz consumir APIRest por AWS/RDS")
 ventana_principal.geometry("4000x5000")
@@ -71,7 +67,7 @@ contenido.columnconfigure(0, weight=1)
 contenido.columnconfigure(1, weight=1)
 contenido.rowconfigure(0, weight=1)
 
-# Tarjeta de medicamentos
+
 marco_medicamentos = tk.Frame(contenido, bg="white", bd=1, relief="solid")
 marco_medicamentos.grid(row=0, column=0, sticky="nsew", padx=12, pady=5)
 
@@ -81,7 +77,7 @@ tk.Label(marco_medicamentos, text="Registrar, consultar, editar\ny eliminar medi
 
 tk.Button(marco_medicamentos, text="ABRIR MEDICAMENTOS", command=lambda: abrir_modulo("medicamentos", ARCHIVO_MEDICAMENTOS), font=("Arial", 12, "bold"), bg="#2471a3", fg="white", relief="flat", cursor="hand2", padx=20, pady=13).pack(pady=25)
 
-# Tarjeta de doctores
+
 marco_doctores = tk.Frame(contenido, bg="white", bd=1, relief="solid")
 marco_doctores.grid(row=0, column=1, sticky="nsew", padx=12, pady=5)
 
